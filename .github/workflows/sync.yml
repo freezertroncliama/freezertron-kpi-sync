@@ -13,6 +13,9 @@ jobs:
   sync:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: write # só pro passo "Manter os robôs ativos" no final
     steps:
       - uses: actions/checkout@v4
 
@@ -49,3 +52,20 @@ jobs:
           # final, dando a impressão de que travou.
           PYTHONUNBUFFERED: "1"
         run: python -u kpi_manutencao.py
+
+      # O GitHub DESATIVA sozinho os workflows agendados de um repositório
+      # sem nenhum commit há 60 dias (estado "disabled_inactivity"). Foi o
+      # que parou a Central PMOC, a conferência diária e o relatório PPTX em
+      # 31/10/2026 — o último commit era de 01/09. Reabilitar um workflow
+      # pela API zera esse contador, então uma vez por dia (entre 03:00 e
+      # 03:59 UTC) este passo reabilita os três.
+      - name: Manter os robôs ativos
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$(date -u +%H)" = "03" ]; then
+            for wf in sync.yml conferencia_propostas.yml gerar_relatorio_pptx.yml; do
+              gh api -X PUT "repos/${GITHUB_REPOSITORY}/actions/workflows/${wf}/enable" || echo "não consegui reabilitar ${wf}"
+            done
+          fi
